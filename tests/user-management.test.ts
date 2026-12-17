@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+import {createElement,act} from 'react';
+import {seedState} from '../lib/domain.ts';
+
+// Exercise the actual operations page and worker dialog without production accounts.
+const dom=new JSDOM('<div id="root"></div>',{url:'https://kros.test/operations'});
+Object.assign(globalThis,{window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,FormData:dom.window.FormData,IS_REACT_ACT_ENVIRONMENT:true});
+let scrolls=0;
+dom.window.HTMLElement.prototype.scrollIntoView=()=>{scrolls++};
+const {createRoot}=await import('react-dom/client');
+const {default:App}=await import('../components/operations-app.tsx');
+const {UserManagement}=await import('../components/user-management.tsx');
+const originalFetch=globalThis.fetch;
+const host=document.getElementById('root')!;
+function button(name:string){const b=Array.from(host.querySelectorAll('button')).find(b=>b.textContent?.trim()===name);assert.ok(b,'Missing button '+name);return b;}
+function field(label:string){const l=Array.from(host.querySelectorAll('label')).find(l=>l.querySelector('span')?.textContent===label);assert.ok(l,'Missing field '+label);return l.querySelector('input,select') as HTMLInputElement|HTMLSelectElement;}
+async function click(name:string){await act(async()=>button(name).click());}
+async function fill(input:HTMLInputElement|HTMLSelectElement,value:string){await act(async()=>{const proto=input.tagName==='SELECT'?dom.window.HTMLSelectElement.prototype:dom.window.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(input,value);input.dispatchEvent(new dom.window.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));});}
+async function submit(form:HTMLFormElement){await act(async()=>{form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));});}
+
+test('empty team can create a worker from Users and save the linked account without losing the email',async()=>{
+ const state=seedState();state.workers=[];state.services=[];state.alerts=[];
+ const writes:any[]=[];let revision=0;
+ globalThis.fetch=async(input,init)=>{const url=String(input);assert.ok(url.startsWith('/api/'),'No external requests');
+  if(init?.method==='POST'){const body=JSON.parse(String(init.body));writes.push(body);
+   if(url.startsWith('/api/ops')){assert.equal(body.action,'worker');state.workers.push({...body.payload,id:'new-worker'});revision++;return Response.json({state,revision,result:'new-worker'});}
+   assert.equal(url,'/api/accounts');return Response.json({ok:true});
+  }
+  if(url==='/api/accounts')return Response.json({members:[]});
+  return Response.json({state,revision,user:{email:'admin@example.com',role:'owner'},capabilities:{},members:[],audit:[]});
+ };
+ const root=createRoot(host);
+ try{
+  await act(async()=>root.render(createElement(App)));
+  await click('Usuarios');
+  assert.match(host.textContent!,/Todavía no hay trabajadores activos/);
+  await click('Nuevo usuario');
+  assert.ok(scrolls>0);assert.equal(document.activeElement,field('Correo de acceso'));
+  await fill(field('Correo de acceso'),'worker@example.com');
+  await submit(host.querySelector('.user-management form')!);
+  assert.equal(writes.length,0);assert.match(host.textContent!,/Crea o selecciona un trabajador activo/);
+  await click('Crear trabajador');
+  const dialog=host.querySelector('[role=dialog]')!;
+  assert.equal((dialog.querySelector('[name=email]') as HTMLInputElement).value,'worker@example.com');
+  await fill(dialog.querySelector('[name=name]')!,'Prueba de trabajador');
+  await submit(dialog.querySelector('form')!);
+  assert.equal(host.querySelector('[role=dialog]'),null);
+  assert.equal(field('Trabajador vinculado').value,'new-worker');
+  assert.equal(field('Correo de acceso').value,'worker@example.com');
+  await submit(host.querySelector('.user-management form')!);
+  assert.deepEqual(writes[1],{action:'save',email:'worker@example.com',role:'cleaner',workerId:'new-worker',active:true});
+  assert.match(host.textContent!,/Usuario guardado/);
+ }finally{await act(async()=>root.unmount());}
+});
+
+test('administrator account does not require a worker and demo cannot create accounts',async()=>{
+ const writes:any[]=[];
+ globalThis.fetch=async(_input,init)=>{if(init?.method==='POST'){writes.push(JSON.parse(String(init.body)));return Response.json({ok:true})}return Response.json({members:[]});};
+ const root=createRoot(host);const props={workers:[],currentEmail:'admin@example.com',demo:false,onCreateWorker:()=>assert.fail('Admin does not create worker')};
+ try{
+  await act(async()=>root.render(createElement(UserManagement,props)));
+  await fill(field('Correo de acceso'),'another@example.com');await fill(field('Nivel de usuario'),'owner');
+  await submit(host.querySelector('form')!);
+  assert.equal(writes[0].role,'owner');assert.equal(writes[0].workerId,'');
+  await act(async()=>root.render(createElement(UserManagement,{...props,demo:true})));
+  assert.equal(host.querySelector('form'),null);assert.match(host.textContent!,/únicamente en la operación real/);
+ }finally{await act(async()=>root.unmount());}
+});
+test.after(()=>{globalThis.fetch=originalFetch;dom.window.close()});
