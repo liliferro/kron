@@ -90,4 +90,20 @@ test('worker catalog and public demo never show editing controls',async()=>{
  const {ServiceCatalog}=await import('../components/service-scope.tsx');const root=createRoot(host);
  try{await act(async()=>root.render(createElement(ServiceCatalog,{s:seedState(),canEdit:false,onSave:async()=>{assert.fail('Read-only catalog');}})));assert.equal(Array.from(host.querySelectorAll('button')).some(x=>x.textContent?.includes('Editar servicio')),false);assert.equal(Array.from(host.querySelectorAll('button')).some(x=>x.textContent?.includes('Nuevo tipo')),false);}finally{await act(async()=>root.unmount());}
 });
+
+test('quote imports supplied property facts, recalculates, and remains usable without an address',async()=>{
+ const {QuoteForm}=await import('../components/quote-form.tsx');const root=createRoot(host);const submitted:any[]=[];
+ try{
+  await act(async()=>root.render(createElement(QuoteForm,{s:seedState(),busy:false,onSubmit:p=>submitted.push(p)})));
+  assert.equal(button('Guardar cotización').disabled,true);assert.equal(field('Superficie · pies cuadrados (ft²)').value,'');
+  await fill(field('Dirección de la propiedad · opcional'),'123 Example Rd, Atlanta GA 30345');
+  const textarea=host.querySelector('textarea')!;
+  await act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype,'value')!.set!.call(textarea,'4 beds 3 baths 2,076 sqft');textarea.dispatchEvent(new dom.window.Event('input',{bubbles:true}));});
+  await click('Rellenar medidas desde el texto');
+  assert.equal(field('Superficie · pies cuadrados (ft²)').value,'2076');assert.equal(field('Habitaciones').value,'4');assert.equal(field('Baños').value,'3');
+  await submit(host.querySelector('form')!);assert.equal(submitted[0].sqft,2076);assert.equal(submitted[0].property.method,'pasted');assert.equal(submitted[0].address,'123 Example Rd, Atlanta GA 30345');
+  await fill(field('Dirección de la propiedad · opcional'),'');await fill(field('Superficie · pies cuadrados (ft²)'),'2500');
+  await submit(host.querySelector('form')!);assert.equal(submitted[1].address,'');assert.equal(submitted[1].sqft,2500);assert.equal(submitted[1].property.edited,true);
+ }finally{await act(async()=>root.unmount());}
+});
 test.after(()=>{globalThis.fetch=originalFetch;dom.window.close()});

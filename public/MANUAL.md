@@ -91,3 +91,11 @@ En **Operación real → Servicios y checklists**, el administrador puede elegir
 Las visitas y cotizaciones ya creadas conservan su checklist y requisito de foto. Editar el catálogo se aplica a registros nuevos. Los trabajadores pueden consultar el catálogo, pero solo los administradores pueden modificarlo. La demostración pública es de solo lectura.
 
 Una tarifa nueva o modificada deja el tabulador pendiente de validación en **Configuración → Tabulador** antes de aprobar cotizaciones reales. Los precios de visitas y cotizaciones existentes no cambian.
+
+## Dirección y medidas en una cotización
+
+La dirección es opcional. Puedes escribir una dirección distinta o usar la registrada para el cliente. Si se omite, se conserva el uso de la dirección del cliente. La dirección específica de la cotización se mantiene al agendar el servicio, sin reemplazar la ficha del cliente.
+
+Con una dirección, **Abrir búsqueda en Zillow** abre una pestaña para localizar la propiedad. En **Importar medidas copiadas de Zillow**, pega el resumen de una sola ficha y pulsa **Rellenar medidas desde el texto**. El sistema reconoce superficie en ft², habitaciones y baños, y recalcula el estimado. Puedes añadir el enlace de referencia y corregir todos los valores manualmente. Los campos faltantes o ambiguos quedan vacíos; no se usan precios por ft² ni superficie de terreno como superficie de la vivienda.
+
+La búsqueda automática por dirección está pendiente de conectar un proveedor de datos. El flujo publicado no consulta Zillow desde el servidor ni afirma verificar los datos copiados. El acceso oficial Zillow/Bridge requiere aprobación y credenciales: https://www.zillowgroup.com/developers/api/public-data/public-records-api/
