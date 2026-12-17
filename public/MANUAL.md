@@ -77,3 +77,17 @@ En la ficha de servicio, Incidencias y observaciones permite adjuntar hasta cinc
 Google Calendar requiere configurar credenciales de la cuenta del negocio. Registra las citas en Kros Operations y usa Sincronizar Calendar en la ficha si está habilitado. Los cambios hechos directamente en Google no se importan y no hay sincronización automática bidireccional. ICS descarga una copia.
 
 Los precios siguen provisionales, como indicó el cliente. Las tarifas mencionadas en los documentos se muestran como referencia y no generan cargos automáticos.
+
+
+## Administrar servicios y checklists
+
+En **Operación real → Servicios y checklists**, el administrador puede elegir **Nuevo tipo de servicio** o seleccionar uno y pulsar **Editar servicio y checklist**.
+
+- Define el nombre, tarifa base y, opcionalmente, traducciones y referencia.
+- Agrega secciones y tareas. Puedes editar, reordenar y quitar tareas; cada sección necesita al menos una.
+- Marca si se necesita una foto de cierre. Añade condiciones u observaciones.
+- Pulsa **Guardar servicio y checklist**. El tipo estará disponible para agenda, cotizaciones y solicitudes del portal.
+
+Las visitas y cotizaciones ya creadas conservan su checklist y requisito de foto. Editar el catálogo se aplica a registros nuevos. Los trabajadores pueden consultar el catálogo, pero solo los administradores pueden modificarlo. La demostración pública es de solo lectura.
+
+Una tarifa nueva o modificada deja el tabulador pendiente de validación en **Configuración → Tabulador** antes de aprobar cotizaciones reales. Los precios de visitas y cotizaciones existentes no cambian.

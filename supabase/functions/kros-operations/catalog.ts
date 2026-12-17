@@ -1,5 +1,7 @@
 // Catálogo transcrito de los siete documentos entregados por el cliente.
-export const CATALOG:Record<string,{nameEn:string;source:string;groups:{name:string;nameEn:string;items:{es:string;en:string}[]}[];notes:string[]}> = {
+export type CatalogEntry={name?:string;nameEn:string;source:string;groups:{name:string;nameEn:string;items:{es:string;en:string}[]}[];notes:string[];requiresPhoto?:boolean};
+export type CatalogState={catalog?:Record<string,CatalogEntry>};
+export const CATALOG:Record<string,CatalogEntry> = {
   "Regular": {
     "nameEn": "Standard cleaning",
     "source": "Standard Cleaning.pdf",
@@ -836,3 +838,11 @@ export const PRE_SERVICE={es:[
 'Keep pets safe from vacuum noise and supervise small children during service.',
 'Biohazard waste is outside the standard scope: vomit, feces, blood, semen, used condoms or syringes, animal waste and rotten food. Any special handling requires prior assessment and an additional charge; it is not automatically included.'
 ]};
+
+// Workspace overrides keep the original catalog available until the administrator edits it.
+export function getCatalog(s:CatalogState){return {...CATALOG,...s.catalog};}
+export function catalogTypes(s:CatalogState){return Object.keys(getCatalog(s));}
+export function catalogEntry(s:CatalogState,type:string){const catalog=getCatalog(s);return Object.hasOwn(catalog,type)?catalog[type]:undefined;}
+export function catalogLabel(s:CatalogState,type:string,language='es'){const c=catalogEntry(s,type);return (language==='en'?c?.nameEn:undefined)||c?.name||(type==='Airbnb'?'Airbnb estándar':type);}
+export function catalogChecks(s:CatalogState,type:string){return catalogEntry(s,type)?.groups.flatMap(g=>g.items.map(i=>g.name+' · '+i.es))??[];}
+export function catalogPhoto(s:CatalogState,type:string){return catalogEntry(s,type)?.requiresPhoto??isAirbnb(type);}

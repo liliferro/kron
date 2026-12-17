@@ -41,4 +41,39 @@ test('worker cannot change another workers service',async()=>{reset();member.rol
 test('only admin can list accounts or issue an activation link',async()=>{reset();member.role='cleaner';member.worker_id='w1';const accounts=await import('../supabase/functions/kros-operations/accounts-route.ts');assert.equal((await accounts.GET(new Request('https://backend.test/accounts',{headers:{Authorization:'Bearer valid-test-session'}}))).status,403);assert.equal((await accounts.POST(new Request('https://backend.test/accounts',{method:'POST',headers:{Authorization:'Bearer valid-test-session'},body:JSON.stringify({action:'activation',email:'someone@example.com'})}))).status,403);assert.equal(writes,0)});
 test('self-service session endpoint returns server-assigned role and rejects untrusted metadata',async()=>{reset();member.role='cleaner';member.worker_id='w1';const accounts=await import('../supabase/functions/kros-operations/accounts-route.ts');const r=await accounts.GET(new Request('https://backend.test/accounts?self=1',{headers:{Authorization:'Bearer valid-test-session'}}));assert.equal((await r.json()).user.role,'cleaner')});
 test('admin cannot use deprecated permission path',async()=>{reset();assert.equal((await POST(request('member',{email:'x@example.com',role:'owner'}))).status,400);assert.equal(writes,0)});
+
+const catalogDraft={name:'Oficinas',nameEn:'Office cleaning',source:'',notes:[],rate:250,requiresPhoto:true,groups:[{name:'Escritorios',nameEn:'Desks',items:[{es:'Desinfectar superficies',en:'Disinfect surfaces'},{es:'Vaciar papeleras',en:'Empty bins'}]}]};
+test('administrator creates a persisted catalog type usable for visits and quotes, with frozen checklists',async()=>{
+ reset();const accountsBefore=state.services.map(t=>({id:t.id,scope:t.scope,checklist:t.checklist}));
+ let r=await POST(request('catalogSave',catalogDraft));assert.equal(r.status,200,JSON.stringify(await r.clone().json()));const id=(await r.json()).result;
+ assert.equal(state.catalog?.[id].name,'Oficinas');assert.equal(state.settings.rates[id],250);assert.equal(state.settings.approvedRates,false);
+ assert.deepEqual(state.services.find(t=>t.id==='s5')!.scope,accountsBefore.find(t=>t.id==='s5')!.scope);
+ const visit={clientId:'c1',workerIds:[],type:id,date:'2027-01-25',time:'09:00',duration:2,price:250,recurrence:'Única',notes:''};
+ r=await POST(request('service',visit));assert.equal(r.status,200,JSON.stringify(await r.clone().json()));const visitId=(await r.json()).result;
+ const originalScope=['Escritorios · Desinfectar superficies','Escritorios · Vaciar papeleras'];
+ assert.deepEqual(state.services.find(t=>t.id===visitId)!.scope,originalScope);
+ r=await POST(request('quote',{clientId:'c1',type:id,sqft:2000,beds:3,baths:2,pets:false,dirty:false,first:false,recurrence:'Única',extra:0}));assert.equal(r.status,200);const quoteId=(await r.json()).result;
+ assert.equal(state.quotes.find(q=>q.id===quoteId)!.total,250);
+ r=await POST(request('catalogSave',{...catalogDraft,id,name:'Oficinas premium',rate:300,requiresPhoto:false,groups:[{name:'Área común',nameEn:'',items:[{es:'Limpiar piso',en:''}]}]}));assert.equal(r.status,200);
+ assert.deepEqual(state.services.find(t=>t.id===visitId)!.scope,originalScope);assert.equal(state.services.find(t=>t.id===visitId)!.requiresPhoto,true);
+ assert.deepEqual(state.quotes.find(q=>q.id===quoteId)!.scope,originalScope);
+ r=await POST(request('service',{...visit,date:'2027-01-26'}));assert.equal(r.status,200);const newVisit=(await r.json()).result;
+ assert.deepEqual(state.services.find(t=>t.id===newVisit)!.scope,['Área común · Limpiar piso']);
+ await POST(request('acceptQuote',{id:quoteId}));r=await POST(request('bookQuote',{id:quoteId,workerIds:[],date:'2027-01-27',time:'10:00'}));assert.equal(r.status,200);
+ assert.deepEqual(state.services.at(-1)!.scope,originalScope);assert.equal(state.services.at(-1)!.requiresPhoto,true);
+ const saved=state.services.find(t=>t.id===visitId)!;saved.status='En curso';saved.checklist=[...originalScope];
+ r=await POST(request('finish',{id:visitId}));assert.equal(r.status,400);assert.match((await r.json()).error,/foto de cierre/);
+});
+test('catalog rejects empty, duplicate and unknown definitions without persisting a mutation',async()=>{
+ reset();for(const payload of [{...catalogDraft,groups:[]},{...catalogDraft,groups:[{...catalogDraft.groups[0],items:[]}]},{...catalogDraft,name:'Regular'},{...catalogDraft,id:'unknown'},{...catalogDraft,groups:[{...catalogDraft.groups[0],items:[catalogDraft.groups[0].items[0],catalogDraft.groups[0].items[0]]}]}]){
+  assert.equal((await POST(request('catalogSave',payload))).status,400);assert.equal(writes,0);
+ }
+ const forged={clientId:'c1',workerIds:[],type:'unknown',date:'2027-01-25',time:'09:00',duration:2,price:100,recurrence:'Única',notes:''};assert.equal((await POST(request('service',forged))).status,400);assert.equal(writes,0);
+});
+test('catalog updates preserve existing and legacy scopes and require administrator role',async()=>{
+ reset();const {serviceChecks}=await import('../lib/domain.ts');const before=state.services.map(t=>({id:t.id,scope:serviceChecks(t,state)}));
+ const r=await POST(request('catalogSave',{...catalogDraft,id:'Regular',name:'Regular actualizado'}));assert.equal(r.status,200);
+ for(const t of state.services)assert.deepEqual(t.scope,before.find(x=>x.id===t.id)!.scope);
+ for(const role of ['cleaner','supervisor','client']){reset();member.role=role;member.worker_id=role==='client'?'c1':'w1';assert.equal((await POST(request('catalogSave',catalogDraft))).status,403);assert.equal(writes,0);}
+});
 test.after(()=>{globalThis.fetch=nativeFetch});

@@ -6,7 +6,7 @@ import {seedState} from '../lib/domain.ts';
 
 // Exercise the actual operations page and worker dialog without production accounts.
 const dom=new JSDOM('<div id="root"></div>',{url:'https://kros.test/operations'});
-Object.assign(globalThis,{window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,FormData:dom.window.FormData,IS_REACT_ACT_ENVIRONMENT:true});
+Object.assign(globalThis,{window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,FormData:dom.window.FormData,IS_REACT_ACT_ENVIRONMENT:true,requestAnimationFrame:(fn:()=>void)=>{fn();return 0}});
 let scrolls=0;
 dom.window.HTMLElement.prototype.scrollIntoView=()=>{scrolls++};
 const {createRoot}=await import('react-dom/client');
@@ -67,5 +67,27 @@ test('administrator account does not require a worker and demo cannot create acc
   await act(async()=>root.render(createElement(UserManagement,{...props,demo:true})));
   assert.equal(host.querySelector('form'),null);assert.match(host.textContent!,/únicamente en la operación real/);
  }finally{await act(async()=>root.unmount());}
+});
+
+test('administrator adds and edits a catalog checklist and can select the new service when scheduling',async()=>{
+ const state=seedState();const writes:any[]=[];
+ globalThis.fetch=async(input,init)=>{assert.ok(String(input).startsWith('/api/'));
+  if(init?.method==='POST'){const body=JSON.parse(String(init.body));writes.push(body);assert.equal(body.action,'catalogSave');const {rate,id,...entry}=body.payload;const key=id||'custom-test';state.catalog={...state.catalog,[key]:entry};state.settings.rates[key]=rate;return Response.json({state,revision:writes.length,result:key});}
+  return Response.json({state,revision:0,user:{email:'admin@example.com',role:'owner'},capabilities:{},members:[],audit:[]});
+ };
+ const root=createRoot(host);
+ try{
+  await act(async()=>root.render(createElement(App)));await click('Servicios y checklists');await click('Nuevo tipo de servicio');
+  await fill(field('Nombre del servicio'),'Oficinas');await fill(field('Tarifa base · USD / 2,000 ft²'),'250');await fill(field('Nombre de sección 1'),'Escritorios');await fill(field('Tarea 1.1'),'Limpiar superficies');
+  await click('Agregar tarea a sección 1');await fill(field('Tarea 1.2'),'Vaciar papeleras');
+  await click('Guardar servicio y checklist');
+  assert.equal(writes.length,1);assert.equal(writes[0].payload.groups[0].items.length,2);assert.match(host.querySelector('.catalog-layout')!.textContent!,/Oficinas/);
+  await click('Editar servicio y checklist');await fill(field('Tarea 1.1'),'Desinfectar superficies');await click('Guardar servicio y checklist');assert.equal(writes[1].payload.id,'custom-test');
+  await click('Agenda');await click('Nuevo servicio');const choices=Array.from(field('Tipo de limpieza').querySelectorAll('option'));assert.ok(choices.some(x=>x.textContent==='Oficinas'&&x.value==='custom-test'));
+ }finally{await act(async()=>root.unmount());}
+});
+test('worker catalog and public demo never show editing controls',async()=>{
+ const {ServiceCatalog}=await import('../components/service-scope.tsx');const root=createRoot(host);
+ try{await act(async()=>root.render(createElement(ServiceCatalog,{s:seedState(),canEdit:false,onSave:async()=>{assert.fail('Read-only catalog');}})));assert.equal(Array.from(host.querySelectorAll('button')).some(x=>x.textContent?.includes('Editar servicio')),false);assert.equal(Array.from(host.querySelectorAll('button')).some(x=>x.textContent?.includes('Nuevo tipo')),false);}finally{await act(async()=>root.unmount());}
 });
 test.after(()=>{globalThis.fetch=originalFetch;dom.window.close()});
