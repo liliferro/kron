@@ -106,4 +106,38 @@ test('quote imports supplied property facts, recalculates, and remains usable wi
   await submit(host.querySelector('form')!);assert.equal(submitted[1].address,'');assert.equal(submitted[1].sqft,2500);assert.equal(submitted[1].property.edited,true);
  }finally{await act(async()=>root.unmount());}
 });
+
+test('calendar menu supports tap and right click; deletion requires confirmation and hides only that visit',async()=>{
+ const state=seedState();const target=state.services.find(t=>t.status==='Programado')!;const writes:any[]=[];
+ globalThis.fetch=async(_input,init)=>{
+  if(init?.method==='POST'){const body=JSON.parse(String(init.body));writes.push(body);assert.equal(body.action,'cancel');state.services.find(t=>t.id===body.payload.id)!.status='Cancelado';return Response.json({state,revision:writes.length});}
+  return Response.json({state,revision:0,user:{email:'admin@example.com',role:'owner'},capabilities:{},members:[],audit:[]});
+ };
+ const root=createRoot(host);
+ try{
+  await act(async()=>root.render(createElement(App)));await click('Agenda');
+  const client=state.clients.find(c=>c.id===target.clientId)!;
+  const card=()=>Array.from(host.querySelectorAll('.time-event')).find(c=>c.textContent?.includes(client.name)&&c.textContent?.includes(target.time))!;
+  await act(async()=>{(card().querySelector('.calendar-event-more') as HTMLButtonElement).click()});
+  assert.ok(document.querySelector('[role=menu]'));assert.equal(document.activeElement?.textContent,'Ver servicio');
+  await act(async()=>{document.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}))});assert.equal(document.querySelector('[role=menu]'),null);assert.equal(document.activeElement,card().querySelector('.calendar-event-more'));
+  await act(async()=>{card().dispatchEvent(new dom.window.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:200,clientY:100}))});
+  const remove=()=>Array.from(document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')).find(b=>b.textContent==='Eliminar de agenda')!;
+  await act(async()=>remove().click());assert.match(host.querySelector('[role=dialog]')!.textContent!,/Solo se aplicará a esta visita/);assert.equal(writes.length,0);
+  await click('Conservar servicio');assert.ok(card());assert.equal(writes.length,0);
+  await act(async()=>{(card().querySelector('.calendar-event-more') as HTMLButtonElement).click()});await act(async()=>remove().click());await click('Eliminar de agenda');
+  assert.equal(writes.length,1);assert.equal(writes[0].payload.id,target.id);assert.equal(card(),undefined);assert.ok(state.services.find(t=>t.id===target.id));
+  await click('Mes');assert.ok(host.querySelector('.month-event .calendar-event-more'));
+ }finally{await act(async()=>root.unmount());}
+});
+
+test('calendar workers have no delete menu and completed visits cannot be removed',async()=>{
+ const {CalendarEvent}=await import('../components/calendar-event.tsx');const root=createRoot(host);const service=seedState().services[0];const props={service:{...service,status:'Completado' as const},label:'Test visit',className:'time-event',style:{},onOpen:()=>{},children:'Test visit'};
+ try{
+  await act(async()=>root.render(createElement(CalendarEvent,props)));assert.equal(host.querySelector('.calendar-event-more'),null);
+  await act(async()=>root.render(createElement(CalendarEvent,{...props,onRemove:()=>assert.fail('Cannot remove completed')})));
+  await act(async()=>{(host.querySelector('.calendar-event-more') as HTMLButtonElement).click()});
+  const remove=Array.from(document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')).find(b=>b.textContent==='Eliminar de agenda')!;assert.equal(remove.disabled,true);
+ }finally{await act(async()=>root.unmount());}
+});
 test.after(()=>{globalThis.fetch=originalFetch;dom.window.close()});

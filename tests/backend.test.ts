@@ -85,4 +85,11 @@ test('quote stores optional property address and copied facts, and booking keeps
  const {property,address,...manual}=payload;r=await POST(request('quote',manual));assert.equal(r.status,200);assert.equal(state.quotes.at(-1)?.property,undefined);
  const before=writes;r=await POST(request('quote',{...payload,property:{...property,sourceUrl:'https://evil.example/test'}}));assert.equal(r.status,400);assert.equal(writes,before);
 });
+
+test('removing a scheduled visit preserves history, cancels its queued messages and enforces owner permissions',async()=>{
+ reset();const target=state.services.find(t=>t.status==='Programado')!;const other=structuredClone(state.services.filter(t=>t.id!==target.id));
+ const r=await POST(request('cancel',{id:target.id}));assert.equal(r.status,200);assert.equal(state.services.find(t=>t.id===target.id)!.status,'Cancelado');assert.deepEqual(state.services.filter(t=>t.id!==target.id),other);assert.ok(!state.messages.some(m=>m.serviceId===target.id&&m.status==='Pendiente'));
+ for(const status of ['En curso','Completado'] as const){reset();state.services[0].status=status;assert.equal((await POST(request('cancel',{id:state.services[0].id}))).status,400);assert.equal(writes,0);}
+ for(const role of ['cleaner','supervisor']){reset();member.role=role;member.worker_id='w1';assert.equal((await POST(request('cancel',{id:state.services[0].id}))).status,403);assert.equal(writes,0);}
+});
 test.after(()=>{globalThis.fetch=nativeFetch});
