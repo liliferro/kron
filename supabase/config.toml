@@ -1,0 +1,5 @@
+project_id = "kros-operations"
+[functions.kros-operations]
+# Every private request is verified with Auth.getUser and server-side membership.
+# The public demo returns fixtures only, never persisted workspace data.
+verify_jwt = false
