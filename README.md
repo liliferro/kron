@@ -1,5 +1,7 @@
 # Kros Operations
 
+Aplicación: https://kron-gules.vercel.app/ · Acceso: https://kron-gules.vercel.app/login
+
 MVP para gestionar limpieza residencial, Airbnb, clientes, equipo, agenda, checklists, incidencias con fotos, cotizaciones, cobros, pagos y solicitudes del cliente. El repositorio y proyecto de despliegue se llaman `kron`; la marca de la aplicación es **Kros Operations**.
 
 ## Arquitectura
