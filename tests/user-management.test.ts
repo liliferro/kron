@@ -45,9 +45,11 @@ test('empty team can create a worker from Users and save the linked account with
   const dialog=host.querySelector('[role=dialog]')!;
   assert.equal((dialog.querySelector('[name=email]') as HTMLInputElement).value,'worker@example.com');
   await fill(dialog.querySelector('[name=name]')!,'Prueba de trabajador');
+  await fill(dialog.querySelector('[name=vehicle]')!,'Auto propio / Independiente');
   await submit(dialog.querySelector('form')!);
   assert.equal(host.querySelector('[role=dialog]'),null);
   assert.equal(field('Trabajador vinculado').value,'new-worker');
+  assert.equal(writes[0].payload.vehicle,'Auto propio / Independiente');
   assert.equal(field('Correo de acceso').value,'worker@example.com');
   await submit(host.querySelector('.user-management form')!);
   assert.deepEqual(writes[1],{action:'save',email:'worker@example.com',role:'cleaner',workerId:'new-worker',active:true});
